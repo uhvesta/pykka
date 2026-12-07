@@ -23,16 +23,32 @@ class DaemonActor(ThreadingActor):
 
 @pytest.fixture
 def regular_actor_ref() -> Iterator[ActorRef[RegularActor]]:
+    before = set(threading.enumerate())
     ref = RegularActor.start()
+    actor_threads = [
+        t
+        for t in threading.enumerate()
+        if t not in before and t.name.startswith(RegularActor.__name__)
+    ]
     yield ref
     ref.stop()
+    for thread in actor_threads:
+        thread.join(timeout=5)
 
 
 @pytest.fixture
 def daemon_actor_ref() -> Iterator[ActorRef[DaemonActor]]:
+    before = set(threading.enumerate())
     ref = DaemonActor.start()
+    actor_threads = [
+        t
+        for t in threading.enumerate()
+        if t not in before and t.name.startswith(DaemonActor.__name__)
+    ]
     yield ref
     ref.stop()
+    for thread in actor_threads:
+        thread.join(timeout=5)
 
 
 def test_actor_thread_is_named_after_pykka_actor_class(

@@ -56,12 +56,12 @@ class ThreadingFuture(Future[T]):
         deadline: float | None = None if timeout is None else time.monotonic() + timeout
 
         with self._condition:
-            try:
-                return super().get(timeout=timeout)
-            except NotImplementedError:
-                pass
-
+            hook_timeout = timeout
             while self._result is None:
+                try:
+                    return super().get(timeout=hook_timeout)
+                except NotImplementedError:
+                    pass
                 remaining = (
                     deadline - time.monotonic() if deadline is not None else None
                 )
@@ -69,6 +69,8 @@ class ThreadingFuture(Future[T]):
                     msg = f"{timeout} seconds"
                     raise Timeout(msg)
                 self._condition.wait(timeout=remaining)
+                if deadline is not None:
+                    hook_timeout = max(0.0, deadline - time.monotonic())
 
             if self._result.exc_info is not None:
                 (exc_type, exc_value, exc_traceback) = self._result.exc_info

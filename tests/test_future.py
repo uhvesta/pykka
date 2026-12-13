@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import queue
 import sys
+import threading
 import traceback
 import types
 from typing import TYPE_CHECKING, Any
@@ -382,3 +383,17 @@ def test_reduce_reuses_result_if_called_multiple_times(
     assert reduced.get(timeout=0) == 6
     assert reduced.get(timeout=0) == 6  # First result is reused
     assert reduced.get(timeout=0) == 6  # First result is reused
+
+
+def test_get_woken_by_concurrent_set_get_hook(
+    future: Future[int],
+) -> None:
+    def set_hook() -> None:
+        future.set_get_hook(lambda timeout: 42)
+
+    thread = threading.Thread(target=set_hook)
+    thread.start()
+    try:
+        assert future.get(timeout=0.5) == 42
+    finally:
+        thread.join()

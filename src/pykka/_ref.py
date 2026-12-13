@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import weakref
 from typing import (
     TYPE_CHECKING,
@@ -53,6 +54,7 @@ class ActorRef(Generic[A]):
         actor: A,
     ) -> None:
         self._actor_weakref = weakref.ref(actor)
+        self._inbox_lock = threading.Lock()
         self.actor_class = actor.__class__
         self.actor_urn = actor.actor_urn
         self.actor_inbox = actor.actor_inbox
@@ -93,10 +95,11 @@ class ActorRef(Generic[A]):
             ActorDeadError: if actor is not available
 
         """
-        if not self.is_alive():
-            msg = f"{self} not found"
-            raise ActorDeadError(msg)
-        self.actor_inbox.put(Envelope(message))
+        with self._inbox_lock:
+            if not self.is_alive():
+                msg = f"{self} not found"
+                raise ActorDeadError(msg)
+            self.actor_inbox.put(Envelope(message))
 
     @overload
     def ask(
@@ -159,13 +162,13 @@ class ActorRef(Generic[A]):
         future = self.actor_class._create_future()  # noqa: SLF001
 
         try:
-            if not self.is_alive():
-                msg = f"{self} not found"
-                raise ActorDeadError(msg)  # noqa: TRY301
+            with self._inbox_lock:
+                if not self.is_alive():
+                    msg = f"{self} not found"
+                    raise ActorDeadError(msg)  # noqa: TRY301
+                self.actor_inbox.put(Envelope(message, reply_to=future))
         except ActorDeadError:
             future.set_exception()
-        else:
-            self.actor_inbox.put(Envelope(message, reply_to=future))
 
         if block:
             return future.get(timeout=timeout)

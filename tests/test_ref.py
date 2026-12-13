@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -212,3 +213,34 @@ def test_ask_nonblocking_fails_future_if_actor_is_stopped(
         future.get()
 
     assert str(exc_info.value) == f"{actor_ref} not found"
+
+
+def test_ask_concurrent_with_stop_does_not_hang(
+    actor_ref: ActorRef[ReferencableActor],
+) -> None:
+    def stopper() -> None:
+        actor_ref.stop()
+
+    thread = threading.Thread(target=stopper)
+    thread.start()
+    try:
+        result = actor_ref.ask("ping", timeout=0.5)
+        assert result == "pong"
+    except ActorDeadError:
+        pass
+    finally:
+        thread.join()
+
+
+def test_concurrent_stop_does_not_hang(
+    actor_ref: ActorRef[ReferencableActor],
+) -> None:
+    def stopper() -> None:
+        actor_ref.stop()
+
+    thread = threading.Thread(target=stopper)
+    thread.start()
+    try:
+        assert actor_ref.stop(timeout=0.5) in {True, False}
+    finally:
+        thread.join()

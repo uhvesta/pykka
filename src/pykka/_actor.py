@@ -277,21 +277,22 @@ class Actor(abc.ABC):
                 ActorRegistry.stop_all()
 
     def _actor_loop_teardown(self) -> None:
-        while not self.actor_inbox.empty():
-            envelope = self.actor_inbox.get()
-            if envelope.reply_to is not None:
-                if isinstance(envelope.message, messages._ActorStop):  # noqa: SLF001
-                    envelope.reply_to.set(None)
-                else:
-                    envelope.reply_to.set_exception(
-                        exc_info=(
-                            ActorDeadError,
-                            ActorDeadError(
-                                f"{self.actor_ref} stopped before handling the message"
-                            ),
-                            None,
+        with self.actor_ref._inbox_lock:  # noqa: SLF001
+            while not self.actor_inbox.empty():
+                envelope = self.actor_inbox.get()
+                if envelope.reply_to is not None:
+                    if isinstance(envelope.message, messages._ActorStop):  # noqa: SLF001
+                        envelope.reply_to.set(None)
+                    else:
+                        envelope.reply_to.set_exception(
+                            exc_info=(
+                                ActorDeadError,
+                                ActorDeadError(
+                                    f"{self.actor_ref} stopped before handling the message"
+                                ),
+                                None,
+                            )
                         )
-                    )
 
     def on_start(self) -> None:  # noqa: B027
         """Run code at the beginning of the actor's life.

@@ -6,13 +6,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from pykka import Actor, ActorDeadError, ActorRegistry
+from tests.types import Events
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import TracebackType
 
     from pykka import ActorRef
-    from tests.types import Events, Runtime
+    from tests.types import Runtime
 
 pytestmark = pytest.mark.usefixtures("_stop_all")
 
@@ -277,20 +278,30 @@ def test_actor_is_stopped_when_unhandled_exceptions_are_raised(
 
 
 def test_all_actors_are_stopped_on_base_exception(
+    runtime: Runtime,
+    actor_class: type[AnActor],
     actor_ref: ActorRef[AnActor],
     events: Events,
 ) -> None:
-    assert len(ActorRegistry.get_all()) == 1
+    other_events = Events(
+        on_start_was_called=runtime.event_class(),
+        on_stop_was_called=runtime.event_class(),
+        on_failure_was_called=runtime.event_class(),
+        greetings_was_received=runtime.event_class(),
+        actor_registered_before_on_start_was_called=runtime.event_class(),
+    )
+    actor_class.start(other_events)
+
+    assert len(ActorRegistry.get_all()) == 2
     assert not events.on_stop_was_called.is_set()
+    assert not other_events.on_stop_was_called.is_set()
 
     actor_ref.tell({"command": "raise base exception"})
 
     events.on_stop_was_called.wait(5)
     assert events.on_stop_was_called.is_set()
-    assert len(ActorRegistry.get_all()) == 0
-
-    events.on_stop_was_called.wait(5)
-    assert events.on_stop_was_called.is_set()
+    other_events.on_stop_was_called.wait(5)
+    assert other_events.on_stop_was_called.is_set()
     assert len(ActorRegistry.get_all()) == 0
 
 
